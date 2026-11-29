@@ -7,8 +7,6 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
-import java.util.ArrayList;
-import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -30,7 +28,7 @@ public class CScanPanel extends JPanel {
 
     private final JTextField queueField = new JTextField(35);
     private final JTextField headField = new JTextField(6);
-    private final JTextField diskField = new JTextField(String.valueOf(DEFAULT_DISK_SIZE), 6);
+    private final JTextField diskField = new JTextField(6);
     private final JRadioButton upButton = new JRadioButton("Toward higher cylinders", true);
     private final JRadioButton downButton = new JRadioButton("Toward lower cylinders");
 
@@ -116,7 +114,10 @@ public class CScanPanel extends JPanel {
 
     private void runCScan() {
         try {
-            int diskSize = parseWholeNumber(diskField.getText(), "Disk size");
+            String diskText = diskField.getText().trim();
+            int diskSize = diskText.isEmpty()
+                    ? DEFAULT_DISK_SIZE
+                    : parseWholeNumber(diskText, "Disk size");
             if (diskSize < 1 || diskSize > MAX_DISK_SIZE) {
                 throw new IllegalArgumentException(
                         "Disk size must be between 1 and " + MAX_DISK_SIZE + ".");
@@ -125,14 +126,14 @@ public class CScanPanel extends JPanel {
             int head = parseWholeNumber(headField.getText(), "Initial head position");
             checkInRange(head, diskSize, "Initial head position");
 
-            List<Integer> requests = parseRequests(queueField.getText(), diskSize);
+            int[] requests = parseRequests(queueField.getText(), diskSize);
 
-            CScan.Direction direction =
-                    upButton.isSelected() ? CScan.Direction.UP : CScan.Direction.DOWN;
+            CScan_Algo.Direction direction =
+                    upButton.isSelected() ? CScan_Algo.Direction.UP : CScan_Algo.Direction.DOWN;
 
-            CScan scan = new CScan();
-            scan.run(head, diskSize, requests, direction);
-            showResult(scan, direction);
+            CScan_Algo cscan = new CScan_Algo();
+            cscan.run(requests, head, diskSize, direction);
+            showResult(cscan, diskSize);
         } catch (IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(),
                     "Input Error", JOptionPane.ERROR_MESSAGE);
@@ -151,7 +152,7 @@ public class CScanPanel extends JPanel {
     private void reset() {
         queueField.setText("");
         headField.setText("");
-        diskField.setText(String.valueOf(DEFAULT_DISK_SIZE));
+        diskField.setText("");
         upButton.setSelected(true);
         clearOutput();
     }
@@ -161,8 +162,6 @@ public class CScanPanel extends JPanel {
         summaryArea.setText("");
         graph.setPath(null, 0, -1);
     }
-
-    // ---------- Input validation (throws a clear message on bad input) ----------
 
     private int parseWholeNumber(String text, String label) {
         String value = text.trim();
@@ -188,61 +187,56 @@ public class CScanPanel extends JPanel {
         }
     }
 
-    private List<Integer> parseRequests(String text, int diskSize) {
+    private int[] parseRequests(String text, int diskSize) {
         if (text.trim().isEmpty()) {
             throw new IllegalArgumentException("Request queue is empty. Enter at least one cylinder number.");
         }
 
         String[] tokens = text.trim().split("[,\\s]+");
-        List<Integer> requests = new ArrayList<>();
+        int[] requests = new int[tokens.length];
+        int count = 0;
 
         for (String token : tokens) {
             if (token.isEmpty()) {
-                continue; // ignore a leading comma
+                continue;
             }
-            if (requests.size() == MAX_REQUESTS) {
+            if (count == MAX_REQUESTS) {
                 throw new IllegalArgumentException("Too many requests. The maximum is " + MAX_REQUESTS + ".");
             }
             String label = "Request \"" + token + "\"";
             int cylinder = parseWholeNumber(token, label);
             checkInRange(cylinder, diskSize, label);
-            requests.add(cylinder);
+            requests[count++] = cylinder;
         }
 
-        if (requests.isEmpty()) {
+        if (count == 0) {
             throw new IllegalArgumentException("Request queue is empty. Enter at least one cylinder number.");
         }
-        return requests;
-    }
 
 
-    private void showResult(CScan result, CScan.Direction direction) {
+    private void showResult(CScan_Algo result, int diskSize) {
         tableModel.setRowCount(0);
 
-        List<Integer> pathList = result.getPathForGraph();
-        List<Integer> moves = result.getStepMovements();
+        int[] path = new int[result.order.length + 1];
+        path[0] = result.startHead;
+        StringBuilder sequence = new StringBuilder(String.valueOf(result.startHead));
 
-        int[] path = new int[pathList.size()];
-        StringBuilder sequence = new StringBuilder();
-        for (int i = 0; i < path.length; i++) {
-            path[i] = pathList.get(i);
-            if (i > 0) {
-                sequence.append(" -> ");
-            }
-            sequence.append(path[i]);
-        }
-
-        for (int i = 0; i < moves.size(); i++) {
-            tableModel.addRow(new Object[]{i + 1, path[i], path[i + 1], moves.get(i)});
+        int from = result.startHead;
+        for (int i = 0; i < result.order.length; i++) {
+            int to = result.order[i];
+            tableModel.addRow(new Object[]{i + 1, from, to, result.movement[i]});
+            path[i + 1] = to;
+            sequence.append(" -> ").append(to);
+            from = to;
         }
 
         summaryArea.setText("Seek sequence: " + sequence
-                + "\nTotal head movement: " + result.getTotalMovement()
-                + "\nAverage seek distance: " + result.getTotalMovement() + " / " + moves.size()
-                + " = " + String.format("%.2f", result.getAvgSeekDistance()));
+                + "\nTotal head movement: " + result.total
+                + "\nAverage seek distance: " + result.total + " / " + result.order.length
+                + " = " + String.format("%.2f", result.average));
         summaryArea.setCaretPosition(0);
 
-        graph.setPath(path, result.getTrackSize(), findJumpIndex(path, result.getTrackSize(), direction));
+        graph.setPath(path, diskSize, result.jumpStep);
     }
 
     private int findJumpIndex(int[] path, int diskSize, CScan.Direction direction) {
@@ -263,12 +257,12 @@ public class CScanPanel extends JPanel {
         private static final int MARGIN = 30;
         private int[] path;
         private int diskSize;
-        private int jumpIndex = -1;
+        private int jumpStep = -1;
 
-        void setPath(int[] path, int diskSize, int jumpIndex) {
+        void setPath(int[] path, int diskSize, int jumpStep) {
             this.path = path;
             this.diskSize = diskSize;
-            this.jumpIndex = jumpIndex;
+            this.jumpStep = jumpStep;
             repaint();
         }
 
@@ -285,7 +279,6 @@ public class CScanPanel extends JPanel {
             int height = getHeight() - 2 * MARGIN;
             int maxCylinder = Math.max(1, diskSize - 1);
 
-            // Scale labels.
             g2.setColor(Color.DARK_GRAY);
             g2.drawLine(MARGIN, MARGIN - 5, MARGIN + width, MARGIN - 5);
             g2.drawString("0", MARGIN - 3, MARGIN - 10);
@@ -298,14 +291,17 @@ public class CScanPanel extends JPanel {
                 xs[i] = MARGIN + path[i] * width / maxCylinder;
                 ys[i] = MARGIN + i * height / (path.length - 1);
             }
+
+            BasicStroke solid = new BasicStroke(2f);
+            BasicStroke dashed = new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    10f, new float[]{6f, 6f}, 0f);
             for (int i = 0; i < path.length - 1; i++) {
-                if (i == jumpIndex) {
+                if (i == jumpStep) {
                     g2.setColor(Color.RED);
-                    g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
-                            10f, new float[]{6f, 6f}, 0f));
+                    g2.setStroke(dashed);
                 } else {
                     g2.setColor(Color.BLUE);
-                    g2.setStroke(new BasicStroke(2f));
+                    g2.setStroke(solid);
                 }
                 g2.drawLine(xs[i], ys[i], xs[i + 1], ys[i + 1]);
             }
