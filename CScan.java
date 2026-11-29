@@ -1,37 +1,33 @@
-// Owner: Kyla Marie C. Magisa
-// (CScan_Algo and CScan_Results are merged into this one class)
+package cscan.algorithm;
+
+//Kyla Marie C. Magisa
+
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * C-SCAN disk scheduling.
- * Logic only. No user interface code here.
- *
- * Usage: CScan scan = new CScan();
- *        scan.run(head, diskSize, requests, CScan.Direction.UP);
- *        then read the results with the get methods.
- */
-public class CScan {
+public class CScan_Algo {
 
     public enum Direction { UP, DOWN }
 
-    // RESULTS
-    private int initialHead;
-    private int trackSize;
-    private List<Integer> seekSequence = new ArrayList<>();
-    private List<Integer> stepMovements = new ArrayList<>();
-    private int totalMovement;
-    private double avgSeekDistance;
+    public int startHead;
+    public int[] order;
+    public int[] movement;
+    public int total;
+    public double average;
+    public int jumpStep = -1;
 
-    // Runs C-SCAN. Throws IllegalArgumentException with a clear message for bad input.
-    public void run(int head, int diskSize, List<Integer> requests, Direction direction) {
+    public void run(int[] requests, int head, int diskSize) {
+        run(requests, head, diskSize, Direction.UP);
+    }
+
+    public void run(int[] requests, int head, int diskSize, Direction direction) {
 
         if (diskSize <= 0) {
-            throw new IllegalArgumentException("Track size must be greater than 0.");
+            throw new IllegalArgumentException("Disk size must be greater than 0.");
         }
-        if (requests == null || requests.isEmpty()) {
+        if (requests == null || requests.length == 0) {
             throw new IllegalArgumentException("Please enter at least one request.");
         }
         if (direction == null) {
@@ -72,86 +68,62 @@ public class CScan {
             Collections.reverse(secondSweep);
         }
 
-        int sweepEnd = movingUp ? maxCylinder : 0;     // physical end the head travels to
-        int wrapTarget = movingUp ? 0 : maxCylinder;   // opposite end the head jumps to
+        int sweepEnd = movingUp ? maxCylinder : 0;
+        int wrapTarget = movingUp ? 0 : maxCylinder;
 
-        List<Integer> sequence = new ArrayList<>();
-        List<Integer> movements = new ArrayList<>();
+        List<Integer> seekSequence = new ArrayList<>();
+        List<Integer> stepMovements = new ArrayList<>();
 
         int current = head;
-        int total = 0;
+        int totalMovement = 0;
 
         // 1. Move through the requests ahead of the head
         for (int req : firstSweep) {
             int move = Math.abs(req - current);
-            movements.add(move);
-            total += move;
+            stepMovements.add(move);
+            totalMovement += move;
             current = req;
-            sequence.add(current);
+            seekSequence.add(current);
         }
 
-        // 2. Always go to the physical end of the disk (pure C-SCAN)
+        // 2. Go to the physical end of the disk
         if (current != sweepEnd) {
             int moveToEnd = Math.abs(sweepEnd - current);
-            movements.add(moveToEnd);
-            total += moveToEnd;
+            stepMovements.add(moveToEnd);
+            totalMovement += moveToEnd;
             current = sweepEnd;
-            sequence.add(current);
+            seekSequence.add(current);
         }
 
-        // 3. Always jump to the opposite end (the return jump is counted)
+        // 3. Jump to the opposite end (the return jump is counted)
+        jumpStep = seekSequence.size();
         int wrapMove = Math.abs(wrapTarget - current);
-        movements.add(wrapMove);
-        total += wrapMove;
+        stepMovements.add(wrapMove);
+        totalMovement += wrapMove;
         current = wrapTarget;
-        sequence.add(current);
+        seekSequence.add(current);
 
         // 4. Move through the remaining requests in the same direction
         for (int req : secondSweep) {
             int move = Math.abs(req - current);
-            movements.add(move);
-            total += move;
+            stepMovements.add(move);
+            totalMovement += move;
             current = req;
-            sequence.add(current);
+            seekSequence.add(current);
         }
 
-        initialHead = head;
-        trackSize = diskSize;
-        seekSequence = sequence;
-        stepMovements = movements;
-        totalMovement = total;
-        avgSeekDistance = (double) total / movements.size();
+        startHead = head;
+        order = toArray(seekSequence);
+        movement = toArray(stepMovements);
+        total = totalMovement;
+        average = (double) totalMovement / stepMovements.size();
     }
 
-    public int getInitialHead() {
-        return initialHead;
-    }
-
-    public int getTrackSize() {
-        return trackSize;
-    }
-
-    public List<Integer> getSeekSequence() {
-        return Collections.unmodifiableList(seekSequence);
-    }
-
-    public List<Integer> getStepMovements() {
-        return Collections.unmodifiableList(stepMovements);
-    }
-
-    public int getTotalMovement() {
-        return totalMovement;
-    }
-
-    public double getAvgSeekDistance() {
-        return avgSeekDistance;
-    }
-
-    // The head position first, then every stop (used to draw the path graph).
-    public List<Integer> getPathForGraph() {
-        List<Integer> path = new ArrayList<>();
-        path.add(initialHead);
-        path.addAll(seekSequence);
-        return path;
+    private static int[] toArray(List<Integer> list) {
+        int[] array = new int[list.size()];
+        for (int i = 0; i < array.length; i++) {
+            array[i] = list.get(i);
+        }
+        return array;
     }
 }
