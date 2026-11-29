@@ -1,3 +1,4 @@
+//Kyla Marie C. Magisa
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -21,13 +22,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 
-/**
- * Screen for the C-SCAN disk scheduling module.
- * Owner: Kyla Marie C. Magisa
- *
- * Same layout as SSTFPanel. All computation is done by CScan.
- * Opened from the main menu (CPU_Disk_Scheduler).
- */
 public class CScanPanel extends JPanel {
 
     private static final int DEFAULT_DISK_SIZE = 200;
