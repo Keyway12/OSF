@@ -1,3 +1,4 @@
+//Kyla Marie C. Magisa
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -21,13 +22,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 
-/**
- * Screen for the C-SCAN disk scheduling module.
- * Owner: Kyla Marie C. Magisa
- *
- * Same layout as SSTFPanel. All computation is done by CScan.
- * Opened from the main menu (CPU_Disk_Scheduler).
- */
 public class CScanPanel extends JPanel {
 
     private static final int DEFAULT_DISK_SIZE = 200;
@@ -62,7 +56,6 @@ public class CScanPanel extends JPanel {
         add(buildOutputPanel(), BorderLayout.CENTER);
     }
 
-    // ---------- Screen layout ----------
 
     private JPanel buildInputPanel() {
         JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
@@ -120,7 +113,6 @@ public class CScanPanel extends JPanel {
         return panel;
     }
 
-    // ---------- Button actions ----------
 
     private void runCScan() {
         try {
@@ -223,7 +215,6 @@ public class CScanPanel extends JPanel {
         return requests;
     }
 
-    // ---------- Showing the results ----------
 
     private void showResult(CScan result, CScan.Direction direction) {
         tableModel.setRowCount(0);
@@ -254,7 +245,6 @@ public class CScanPanel extends JPanel {
         graph.setPath(path, result.getTrackSize(), findJumpIndex(path, result.getTrackSize(), direction));
     }
 
-    /** Index of the step that is the return jump (end of disk -> opposite end), or -1. */
     private int findJumpIndex(int[] path, int diskSize, CScan.Direction direction) {
         boolean movingUp = (direction == CScan.Direction.UP);
         int sweepEnd = movingUp ? diskSize - 1 : 0;
@@ -268,9 +258,7 @@ public class CScanPanel extends JPanel {
         return -1;
     }
 
-    // ---------- Path graph ----------
 
-    /** Draws the head path: cylinder on the horizontal axis, steps going down. */
     private static class PathGraph extends JPanel {
         private static final int MARGIN = 30;
         private int[] path;
@@ -303,7 +291,7 @@ public class CScanPanel extends JPanel {
             g2.drawString("0", MARGIN - 3, MARGIN - 10);
             g2.drawString(String.valueOf(diskSize - 1), MARGIN + width - 10, MARGIN - 10);
 
-            // Lines between the points (the return jump is dashed and red).
+            // Lines between the points (the return jump is dashed and red)
             int[] xs = new int[path.length];
             int[] ys = new int[path.length];
             for (int i = 0; i < path.length; i++) {
@@ -322,7 +310,7 @@ public class CScanPanel extends JPanel {
                 g2.drawLine(xs[i], ys[i], xs[i + 1], ys[i + 1]);
             }
 
-            // Dots and cylinder numbers.
+            // Dots and cylinder numbers
             g2.setStroke(new BasicStroke(1f));
             for (int i = 0; i < path.length; i++) {
                 g2.setColor(i == 0 ? Color.RED : Color.BLUE);
